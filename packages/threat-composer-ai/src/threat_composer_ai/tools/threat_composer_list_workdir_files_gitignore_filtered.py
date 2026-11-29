@@ -20,6 +20,7 @@ from ..config import (
     get_global_working_directory,
     validate_path_security,
 )
+from ..tools.contained_sandbox import read_bytes
 
 
 def find_gitignore_files(directory: Path) -> list[Path]:
@@ -43,30 +44,30 @@ def load_gitignore_patterns(
 
     for gitignore_file in gitignore_files:
         try:
-            with open(gitignore_file, encoding="utf-8", errors="ignore") as f:
-                patterns = f.read().splitlines()
-                # Filter out empty lines and comments
-                patterns = [
-                    p.strip()
-                    for p in patterns
-                    if p.strip() and not p.strip().startswith("#")
-                ]
+            text = read_bytes(str(gitignore_file)).decode("utf-8", errors="ignore")
+            patterns = text.splitlines()
+            # Filter out empty lines and comments
+            patterns = [
+                p.strip()
+                for p in patterns
+                if p.strip() and not p.strip().startswith("#")
+            ]
 
-                # Adjust patterns relative to the gitignore file location
-                gitignore_dir = gitignore_file.parent
-                if gitignore_dir != base_directory:
-                    # Make patterns relative to base directory
-                    relative_dir = gitignore_dir.relative_to(base_directory)
-                    adjusted_patterns = []
-                    for pattern in patterns:
-                        if pattern.startswith("!"):
-                            # Negation pattern
-                            adjusted_patterns.append(f"!{relative_dir}/{pattern[1:]}")
-                        else:
-                            adjusted_patterns.append(f"{relative_dir}/{pattern}")
-                    all_patterns.extend(adjusted_patterns)
-                else:
-                    all_patterns.extend(patterns)
+            # Adjust patterns relative to the gitignore file location
+            gitignore_dir = gitignore_file.parent
+            if gitignore_dir != base_directory:
+                # Make patterns relative to base directory
+                relative_dir = gitignore_dir.relative_to(base_directory)
+                adjusted_patterns = []
+                for pattern in patterns:
+                    if pattern.startswith("!"):
+                        # Negation pattern
+                        adjusted_patterns.append(f"!{relative_dir}/{pattern[1:]}")
+                    else:
+                        adjusted_patterns.append(f"{relative_dir}/{pattern}")
+                all_patterns.extend(adjusted_patterns)
+            else:
+                all_patterns.extend(patterns)
 
         except (OSError, PermissionError, UnicodeDecodeError, ValueError):
             # Skip files we can't read or process
@@ -150,6 +151,13 @@ def collect_files(
                 # Remove any directory that starts with a dot
                 dirs[:] = [d for d in dirs if not d.startswith(".")]
 
+            # Only list entries whose real path is inside the working directory,
+            # so followed links stay consistent with the file tools.
+            if follow_symlinks:
+                dirs[:] = [
+                    d for d in dirs if validate_path_security(str(root_path / d))
+                ]
+
             # Add files
             for filename in filenames:
                 # Skip hidden files if not including them
@@ -160,6 +168,9 @@ def collect_files(
 
                 # Skip symlinks if not following them
                 if not follow_symlinks and file_path.is_symlink():
+                    continue
+
+                if follow_symlinks and not validate_path_security(str(file_path)):
                     continue
 
                 files.append(file_path)

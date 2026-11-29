@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import diagrams
 from diagrams import Cluster, Diagram, Edge, Node
 from graphviz import nohtml
 from pydantic import (
@@ -27,11 +28,14 @@ from rich import box
 from rich.panel import Panel
 from rich.text import Text
 from strands.types.tools import ToolResult, ToolUse
-from strands_tools.utils import console_util
 
 from threat_composer_ai.config import get_global_config
 from threat_composer_ai.logging import log_debug, log_error, log_success
-from threat_composer_ai.utils import now_utc_timestamp
+from threat_composer_ai.tools.contained_sandbox import (
+    read_bytes,
+    write_bytes,
+)
+from threat_composer_ai.utils import create_tool_console, now_utc_timestamp
 
 # Limits keep the graph small enough for graphviz to lay out quickly.
 MAX_NODES = 300
@@ -51,6 +55,11 @@ Direction = Literal["LR", "TB", "RL", "BT"]
 _CONTROL_CHARS = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")
 
 
+# The diagrams library ships its icons in a ``resources`` directory beside the
+# package. Only images from there are embedded.
+_ICON_ROOT = (Path(diagrams.__file__).resolve().parent.parent / "resources").resolve()
+
+
 def embed_images_as_base64(svg_content: str) -> str:
     """
     Embed external image references as base64 data URIs.
@@ -64,10 +73,13 @@ def embed_images_as_base64(svg_content: str) -> str:
         file_path = match.group(1)
 
         try:
-            path = Path(file_path)
-            if path.exists() and path.suffix.lower() == ".png":
-                with open(path, "rb") as f:
-                    image_data = base64.b64encode(f.read()).decode("utf-8")
+            path = Path(file_path).resolve()
+            if (
+                path.suffix.lower() == ".png"
+                and path.is_relative_to(_ICON_ROOT)
+                and path.is_file()
+            ):
+                image_data = base64.b64encode(path.read_bytes()).decode("utf-8")
                 return full_match.replace(
                     f'xlink:href="{file_path}"',
                     f'xlink:href="data:image/png;base64,{image_data}"',
@@ -205,8 +217,7 @@ def write_hash_file(file_path: Path) -> None:
             return
 
         # Calculate hash
-        with open(file_path, "rb") as f:
-            file_hash = hashlib.sha256(f.read()).hexdigest()
+        file_hash = hashlib.sha256(read_bytes(str(file_path))).hexdigest()
 
         # Create hash data
         hash_data = {
@@ -214,14 +225,12 @@ def write_hash_file(file_path: Path) -> None:
             "timestamp": now_utc_timestamp(),
         }
 
-        # Ensure hashes directory exists
-        hashes_dir = config.output_directory / config.hashes_output_sub_dir
-        hashes_dir.mkdir(parents=True, exist_ok=True)
-
         # Write hash file
+        hashes_dir = config.output_directory / config.hashes_output_sub_dir
         hash_file_path = hashes_dir / f"{file_path.name}.hash"
-        with open(hash_file_path, "w", encoding="utf-8") as f:
-            json.dump(hash_data, f, indent=2)
+        write_bytes(
+            str(hash_file_path), json.dumps(hash_data, indent=2).encode("utf-8")
+        )
 
     except Exception:
         # Silent failure for hash writing
@@ -441,14 +450,13 @@ def run_diagram_tool(
     cluster_cls: type[Cluster] = Cluster,
 ) -> ToolResult:
     """Validate the tool input, draw the diagram and write the SVG."""
-    console = console_util.create()
+    console = create_tool_console()
     tool_use_id = tool.get("toolUseId", "default-id")
     try:
         spec = parse_spec(tool.get("input", {}), spec_cls)
         log_debug(f"Generating {diagram_type} diagram to: {output_path}")
         svg = render_svg(spec, make_node, cluster_cls)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(svg, encoding="utf-8")
+        write_bytes(str(output_path), svg.encode("utf-8"))
         write_hash_file(output_path)
     except Exception as e:
         error_msg = f"Error generating {diagram_type} diagram: {e}"

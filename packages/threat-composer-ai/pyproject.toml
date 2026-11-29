@@ -30,8 +30,7 @@ dependencies = [
   "pydantic>=2,<3",
   "rich",
   "sarif-om",
-  "strands-agents>=1.0,<2",
-  "strands-agents-tools>=0.2,<0.9"
+  "strands-agents>=1.63,<2"
 ]
 
   [project.scripts]

@@ -12,17 +12,13 @@ relative paths in all output messages to reduce token usage.
 """
 
 import json
-from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 from strands import tool
 
 from ..models import ThreatComposerV1Model
-from ..tools.path_validation import (
-    create_path_validation_error_message,
-    validate_output_directory_path,
-)
+from ..tools.contained_sandbox import read_bytes
 from ..utils.relative_path_helper import (
     make_relative_to_working_dir,
     resolve_relative_path,
@@ -73,24 +69,15 @@ def threat_composer_validate_tc_v1_schema(file_path: str) -> str:
         # Resolve relative path to absolute path for file operations
         resolved_file_path = resolve_relative_path(file_path)
 
-        # Validate that the path is within the output directory
-        try:
-            validate_output_directory_path(resolved_file_path, operation="read")
-        except ValueError as e:
-            error_msg = create_path_validation_error_message(str(e))
-            return f"❌ {error_msg}"
-
-        file_path_obj = Path(resolved_file_path)
-
         # Convert path back to relative for user-friendly messages
         display_path = make_relative_to_working_dir(resolved_file_path)
 
-        if not file_path_obj.exists():
-            return f"❌ File not found: {display_path}"
-
         try:
-            with open(file_path_obj, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(read_bytes(resolved_file_path, output_only=True))
+        except PermissionError as e:
+            return f"❌ {e}"
+        except FileNotFoundError:
+            return f"❌ File not found: {display_path}"
         except json.JSONDecodeError as e:
             return f"❌ Invalid JSON format in file '{display_path}': {str(e)}"
         except Exception as e:

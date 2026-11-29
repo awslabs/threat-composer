@@ -13,7 +13,7 @@ from .process_management import (
     setup_local_telemetry,
     terminate_all_threads,
 )
-from .tool_helpers import get_tool_name
+from .tool_helpers import create_tool_console, get_tool_name
 
 __all__ = [
     "format_path_for_display",
@@ -26,4 +26,5 @@ __all__ = [
     "parse_utc_timestamp",
     "now_utc_timestamp",
     "get_tool_name",
+    "create_tool_console",
 ]

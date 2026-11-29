@@ -25,3 +25,20 @@ def get_tool_name(tool_func) -> str:
     # Fallback to string representation
     else:
         return str(tool_func)
+
+
+def create_tool_console():
+    """Return a Rich console for tool panels.
+
+    Output goes to stdout only when STRANDS_TOOL_CONSOLE_MODE is "enabled",
+    matching the console the Strands community tools used. Otherwise it is
+    discarded, which keeps MCP stdout clean.
+    """
+    import io
+    import os
+
+    from rich.console import Console
+
+    if os.getenv("STRANDS_TOOL_CONSOLE_MODE") != "enabled":
+        return Console(file=io.StringIO())
+    return Console()

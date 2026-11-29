@@ -140,10 +140,12 @@ def copy_output_from_previous_session(
             / output_file
         )
 
-        if src.exists():
+        if src.is_symlink():
+            log_debug(f"{agent_name}: Skipped {output_file}, it is a link")
+        elif src.is_file():
             # Ensure destination directory exists
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            shutil.copy2(src, dst, follow_symlinks=False)
             log_debug(f"{agent_name}: Copied {output_file} from previous session")
 
             # Also copy the corresponding hash file
@@ -158,10 +160,10 @@ def copy_output_from_previous_session(
                 / f"{output_file}.hash"
             )
 
-            if hash_src.exists():
+            if hash_src.is_file() and not hash_src.is_symlink():
                 # Ensure hashes directory exists
                 hash_dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(hash_src, hash_dst)
+                shutil.copy2(hash_src, hash_dst, follow_symlinks=False)
                 log_debug(
                     f"{agent_name}: Copied {output_file}.hash from previous session"
                 )

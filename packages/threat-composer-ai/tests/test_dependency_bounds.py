@@ -21,8 +21,13 @@ def runtime_requirements() -> dict[str, Requirement]:
     return {r.name: r for r in requirements}
 
 
-def test_strands_agents_tools_excludes_releases_without_file_read():
-    # 0.9.0 removed strands_tools.file_read, which the file read tool wraps.
-    specifier = runtime_requirements()["strands-agents-tools"].specifier
-    assert specifier.contains("0.8.6")
-    assert not specifier.contains("0.9.0")
+def test_strands_agents_includes_vended_file_tools():
+    # strands.vended_tools.read and write first shipped in 1.63.0.
+    specifier = runtime_requirements()["strands-agents"].specifier
+    assert specifier.contains("1.63.0")
+    assert not specifier.contains("1.62.0")
+
+
+def test_strands_agents_tools_is_not_a_runtime_dependency():
+    # The file tools no longer import strands_tools.
+    assert "strands-agents-tools" not in runtime_requirements()

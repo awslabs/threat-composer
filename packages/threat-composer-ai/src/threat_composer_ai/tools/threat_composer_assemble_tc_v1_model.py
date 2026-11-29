@@ -9,19 +9,15 @@ This tool is restricted to reading and writing files from the output directory o
 """
 
 import json
-from pathlib import Path
 from typing import Any
 
 from strands import tool
 
-from ..tools.path_validation import (
-    create_path_validation_error_message,
-    validate_output_directory_path,
-)
 from ..utils.relative_path_helper import (
     make_relative_to_working_dir,
     resolve_relative_path,
 )
+from .contained_sandbox import read_bytes, write_bytes
 from .threat_composer_svg_to_data_url import threat_composer_svg_to_data_url
 from .threat_composer_validate_tc_v1_schema import validate_tc_data_pydantic
 
@@ -105,25 +101,17 @@ def threat_composer_assemble_tc_v1_model(
                 # Resolve relative path to absolute path for file operations
                 resolved_file_path = resolve_relative_path(file_path)
 
-                # Validate that the path is within the output directory
-                try:
-                    validate_output_directory_path(resolved_file_path, operation="read")
-                except ValueError as e:
-                    error_msg = create_path_validation_error_message(str(e))
-                    return f"❌ {error_msg}"
-
-                file_path_obj = Path(resolved_file_path)
-
                 # Convert path back to relative for user-friendly messages
                 display_path = make_relative_to_working_dir(resolved_file_path)
 
-                if not file_path_obj.exists():
-                    return f"❌ File not found: {display_path}"
+                components[component_name] = json.loads(
+                    read_bytes(resolved_file_path, output_only=True)
+                )
 
-                with open(file_path_obj, encoding="utf-8") as f:
-                    data = json.load(f)
-                    components[component_name] = data
-
+            except PermissionError as e:
+                return f"❌ {e}"
+            except FileNotFoundError:
+                return f"❌ File not found: {display_path}"
             except json.JSONDecodeError as e:
                 return f"❌ Invalid JSON format in file '{display_path}': {str(e)}"
             except Exception as e:
@@ -144,19 +132,15 @@ def threat_composer_assemble_tc_v1_model(
             # Resolve relative output path to absolute path for file operations
             resolved_output_path = resolve_relative_path(output_path)
 
-            # Validate that the output path is within the output directory
-            try:
-                validate_output_directory_path(resolved_output_path, operation="write")
-            except ValueError as e:
-                error_msg = create_path_validation_error_message(str(e))
-                return f"❌ {error_msg}"
+            write_bytes(
+                resolved_output_path,
+                json.dumps(assembled_model, indent=2, ensure_ascii=False).encode(
+                    "utf-8"
+                ),
+            )
 
-            output_path_obj = Path(resolved_output_path)
-            output_path_obj.parent.mkdir(parents=True, exist_ok=True)
-
-            with open(output_path_obj, "w", encoding="utf-8") as f:
-                json.dump(assembled_model, f, indent=2, ensure_ascii=False)
-
+        except PermissionError as e:
+            return f"❌ {e}"
         except Exception as e:
             # Convert path back to relative for user-friendly messages
             display_output_path = make_relative_to_working_dir(
@@ -271,22 +255,15 @@ def _load_diagram_image(diagram_path: str) -> str:
         resolved_diagram_path = resolve_relative_path(diagram_path)
         log_debug(f"Loading diagram from: {resolved_diagram_path}")
 
-        # Validate that the path is within the output directory
         try:
-            validate_output_directory_path(resolved_diagram_path, operation="read")
-        except ValueError as e:
+            raw = read_bytes(resolved_diagram_path, output_only=True)
+        except PermissionError as e:
             log_warning(f"Diagram path validation failed: {e}")
             return ""
-
-        diagram_path_obj = Path(resolved_diagram_path)
-
-        if not diagram_path_obj.exists():
+        except FileNotFoundError:
             log_warning(f"Diagram file not found: {resolved_diagram_path}")
             return ""
-
-        # Read the SVG file content
-        with open(diagram_path_obj, encoding="utf-8") as f:
-            svg_content = f.read().strip()
+        svg_content = raw.decode("utf-8").strip()
 
         # Validate that we have content
         if not svg_content:

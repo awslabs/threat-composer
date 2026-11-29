@@ -137,9 +137,21 @@ class AppConfig:
             or Path(f"{working_directory}/.threat-composer")
         )
 
+        # The default output directory lives inside the working directory. If it
+        # is a link that points elsewhere, the analysed directory would decide
+        # where outputs go, so refuse it. An output directory given explicitly
+        # (argument or environment variable) is the caller's choice.
+        if not (output_directory or env_output_dir):
+            cls._check_default_output_directory(working_directory, base_output_dir)
+
         # Always generate session-based subdirectory regardless of base output directory source
         session_id = cls._generate_session_id(base_output_dir)
         final_output_dir = base_output_dir / session_id
+
+        # The session folder is named from the clock, so a link can be committed
+        # under that name ahead of time. Check it the same way as the base.
+        if not (output_directory or env_output_dir):
+            cls._check_default_output_directory(working_directory, final_output_dir)
 
         # Apply precedence: CLI args → Environment vars → Class defaults
         return cls(
@@ -205,6 +217,17 @@ class AppConfig:
             return float(value)
         except ValueError:
             return None
+
+    @staticmethod
+    def _check_default_output_directory(working_directory: Path, output: Path) -> None:
+        """Raise ValueError if the default output directory leaves the working directory."""
+        working = Path(working_directory).resolve()
+        if output.is_symlink() or not output.resolve().is_relative_to(working):
+            raise ValueError(
+                f"The default output directory '{output}' is a link to "
+                f"'{output.resolve()}', outside the working directory '{working}'. "
+                f"Remove the link, or choose an output directory with --output-dir."
+            )
 
     @staticmethod
     def _generate_session_id(base_path: Path) -> str:

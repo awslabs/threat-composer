@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from conftest import run_tool
 
 from threat_composer_ai.config import AppConfig, register_global_config
 from threat_composer_ai.tools.threat_composer_workdir_file_write import (
@@ -83,7 +84,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -111,7 +112,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -133,7 +134,7 @@ class TestFileWriteSecurity:
             "input": {"path": str(working_file), "content": test_content},
         }
 
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify access denied
         assert result["status"] == "error"
@@ -159,7 +160,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify access denied
         assert result["status"] == "error"
@@ -185,7 +186,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify access denied
         assert result["status"] == "error"
@@ -217,7 +218,7 @@ class TestFileWriteSecurity:
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_write(tool_use)
+            result = run_tool(threat_composer_workdir_file_write, tool_use)
 
             # Verify access denied
             assert result["status"] == "error"
@@ -250,7 +251,7 @@ class TestFileWriteSecurity:
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_write(tool_use)
+            result = run_tool(threat_composer_workdir_file_write, tool_use)
 
             # Verify access denied
             assert result["status"] == "error"
@@ -282,7 +283,7 @@ class TestFileWriteSecurity:
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_write(tool_use)
+            result = run_tool(threat_composer_workdir_file_write, tool_use)
 
             # Verify access denied
             assert result["status"] == "error", f"Pattern '{pattern}' should be blocked"
@@ -314,7 +315,7 @@ class TestFileWriteSecurity:
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_write(tool_use)
+            result = run_tool(threat_composer_workdir_file_write, tool_use)
 
             # Verify access denied (symlink resolution should detect the escape)
             assert result["status"] == "error"
@@ -343,7 +344,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -374,7 +375,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -399,7 +400,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -415,25 +416,19 @@ class TestFileWriteSecurity:
         env = setup_test_environment
         output_dir = env["output_dir"]
 
-        # Test missing path parameter
-        tool_use_no_path = {
-            "toolUseId": "test-no-path",
-            "input": {"content": "Some content"},
-        }
-
-        result = threat_composer_workdir_file_write(tool_use_no_path)
+        tool_use_no_path = {"toolUseId": "test-no-path", "input": {"content": "x"}}
+        result = run_tool(threat_composer_workdir_file_write, tool_use_no_path)
         assert result["status"] == "error"
-        assert "path parameter is required" in str(result["content"])
+        assert "path" in str(result["content"])
 
-        # Test missing content parameter
         tool_use_no_content = {
             "toolUseId": "test-no-content",
             "input": {"path": str(output_dir / "test.txt")},
         }
-
-        result = threat_composer_workdir_file_write(tool_use_no_content)
+        result = run_tool(threat_composer_workdir_file_write, tool_use_no_content)
         assert result["status"] == "error"
-        assert "content parameter is required" in str(result["content"])
+        assert "content" in str(result["content"])
+        assert not (output_dir / "test.txt").exists()
 
     def test_empty_content_allowed(self, setup_test_environment):
         """Test that empty content is allowed for file writes."""
@@ -449,7 +444,7 @@ class TestFileWriteSecurity:
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_write(tool_use)
+        result = run_tool(threat_composer_workdir_file_write, tool_use)
 
         # Verify success
         assert result["status"] != "error"

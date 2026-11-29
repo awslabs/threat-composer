@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from conftest import run_tool
 
 from threat_composer_ai.config import AppConfig, register_global_config
 from threat_composer_ai.tools.threat_composer_workdir_file_read import (
@@ -73,11 +74,11 @@ class TestFileReadSecurity:
         # Create tool use request for allowed file
         tool_use = {
             "toolUseId": "test-1",
-            "input": {"path": str(env["allowed_file"]), "mode": "view"},
+            "input": {"path": str(env["allowed_file"])},
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -90,11 +91,11 @@ class TestFileReadSecurity:
         # Create tool use request for output file
         tool_use = {
             "toolUseId": "test-output",
-            "input": {"path": str(env["output_file"]), "mode": "view"},
+            "input": {"path": str(env["output_file"])},
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
         # Verify success
         assert result["status"] != "error"
@@ -109,11 +110,11 @@ class TestFileReadSecurity:
         # Create tool use request for forbidden file (absolute path)
         tool_use = {
             "toolUseId": "test-2",
-            "input": {"path": str(env["forbidden_file"]), "mode": "view"},
+            "input": {"path": str(env["forbidden_file"])},
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
         # Verify access denied
         assert result["status"] == "error"
@@ -131,11 +132,11 @@ class TestFileReadSecurity:
 
         tool_use = {
             "toolUseId": "test-3",
-            "input": {"path": relative_path, "mode": "view"},
+            "input": {"path": relative_path},
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
         # Verify access denied
         assert result["status"] == "error"
@@ -159,11 +160,11 @@ class TestFileReadSecurity:
             safe_id = system_path.replace("/", "-").replace("\\", "-")
             tool_use = {
                 "toolUseId": f"test-system-{safe_id}",
-                "input": {"path": system_path, "mode": "view"},
+                "input": {"path": system_path},
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_read(tool_use)
+            result = run_tool(threat_composer_workdir_file_read, tool_use)
 
             # Verify access denied (should be blocked by security validation)
             assert result["status"] == "error"
@@ -188,11 +189,11 @@ class TestFileReadSecurity:
             safe_id = home_path.replace("/", "-").replace("\\", "-")
             tool_use = {
                 "toolUseId": f"test-home-{safe_id}",
-                "input": {"path": home_path, "mode": "view"},
+                "input": {"path": home_path},
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_read(tool_use)
+            result = run_tool(threat_composer_workdir_file_read, tool_use)
 
             # Verify access denied (absolute paths outside working dir should be blocked)
             assert result["status"] == "error"
@@ -213,11 +214,11 @@ class TestFileReadSecurity:
         for pattern in traversal_patterns:
             tool_use = {
                 "toolUseId": f"test-traversal-{hash(pattern)}",
-                "input": {"path": pattern, "mode": "view"},
+                "input": {"path": pattern},
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_read(tool_use)
+            result = run_tool(threat_composer_workdir_file_read, tool_use)
 
             # Verify access denied (these should resolve outside working directory)
             assert result["status"] == "error", f"Pattern '{pattern}' should be blocked"
@@ -236,11 +237,11 @@ class TestFileReadSecurity:
 
             tool_use = {
                 "toolUseId": "test-symlink",
-                "input": {"path": str(symlink_path), "mode": "view"},
+                "input": {"path": str(symlink_path)},
             }
 
             # Call the tool
-            result = threat_composer_workdir_file_read(tool_use)
+            result = run_tool(threat_composer_workdir_file_read, tool_use)
 
             # Verify access denied (symlink resolution should detect the escape)
             assert result["status"] == "error"
@@ -261,11 +262,11 @@ class TestFileReadSecurity:
 
         tool_use = {
             "toolUseId": "test-io",
-            "input": {"path": str(test_file), "mode": "view"},
+            "input": {"path": str(test_file)},
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
         # Verify the actual file content is returned
         assert result["status"] != "error"
@@ -284,11 +285,11 @@ class TestFileReadSecurity:
 
         tool_use = {
             "toolUseId": "test-nonexistent",
-            "input": {"path": str(nonexistent_file), "mode": "view"},
+            "input": {"path": str(nonexistent_file)},
         }
 
         # Call the tool
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
         # Should not be a security error, but a file not found error
         # The security validation should pass, but the underlying file_read should fail
@@ -296,76 +297,32 @@ class TestFileReadSecurity:
         assert "Access denied" not in str(result["content"])
 
     def test_missing_required_parameters(self, setup_test_environment):
-        """Test error handling for missing required parameters."""
-        env = setup_test_environment
+        """Test error handling for a missing path parameter."""
+        tool_use_no_path = {"toolUseId": "test-no-path", "input": {}}
 
-        # Test missing path parameter
-        tool_use_no_path = {"toolUseId": "test-no-path", "input": {"mode": "view"}}
+        result = run_tool(threat_composer_workdir_file_read, tool_use_no_path)
+        assert result["status"] == "error"
+        assert "path" in str(result["content"])
 
-        result = threat_composer_workdir_file_read(tool_use_no_path)
+        tool_use_empty_path = {"toolUseId": "test-empty-path", "input": {"path": " "}}
+
+        result = run_tool(threat_composer_workdir_file_read, tool_use_empty_path)
         assert result["status"] == "error"
         assert "path parameter is required" in str(result["content"])
-
-        # Test missing mode parameter
-        tool_use_no_mode = {
-            "toolUseId": "test-no-mode",
-            "input": {"path": str(env["allowed_file"])},
-        }
-
-        result = threat_composer_workdir_file_read(tool_use_no_mode)
-        assert result["status"] == "error"
-        assert "mode parameter is required" in str(result["content"])
 
     def test_cannot_read_directory_path_directly(self, setup_test_environment):
         """Test that passing a directory path is rejected with helpful guidance."""
         env = setup_test_environment
 
-        # Create a subdirectory with some files
         subdir = env["working_dir"] / "subdir"
         subdir.mkdir()
         (subdir / "file1.py").write_text("# Python file 1")
-        (subdir / "file2.py").write_text("# Python file 2")
 
-        # Try to read the directory directly
-        tool_use = {
-            "toolUseId": "test-dir-reject",
-            "input": {"path": str(subdir), "mode": "view"},
-        }
+        tool_use = {"toolUseId": "test-dir-reject", "input": {"path": str(subdir)}}
 
-        result = threat_composer_workdir_file_read(tool_use)
+        result = run_tool(threat_composer_workdir_file_read, tool_use)
 
-        # Verify error with helpful guidance
         assert result["status"] == "error"
         content_str = str(result["content"])
-        assert "Cannot use 'view' mode on a directory path" in content_str
-        assert "glob pattern" in content_str.lower()
-        assert "find" in content_str.lower()
-
-    def test_cannot_read_directory_path_with_different_modes(
-        self, setup_test_environment
-    ):
-        """Test that directory paths are rejected for various reading modes."""
-        env = setup_test_environment
-
-        # Create a subdirectory
-        subdir = env["working_dir"] / "test_modes_dir"
-        subdir.mkdir()
-        (subdir / "test.txt").write_text("test content")
-
-        # Test various modes that should reject directory paths
-        modes_to_test = ["view", "lines", "chunk", "search", "stats", "preview"]
-
-        for mode in modes_to_test:
-            tool_use = {
-                "toolUseId": f"test-dir-{mode}",
-                "input": {"path": str(subdir), "mode": mode},
-            }
-
-            result = threat_composer_workdir_file_read(tool_use)
-
-            assert result["status"] == "error", (
-                f"Mode '{mode}' should reject directory paths"
-            )
-            assert f"Cannot use '{mode}' mode on a directory path" in str(
-                result["content"]
-            )
+        assert "is a directory" in content_str
+        assert "file listing tool" in content_str

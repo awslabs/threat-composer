@@ -24,8 +24,10 @@ from threat_composer_ai.tools.threat_composer_dia_architecture import (
     threat_composer_dia_architecture,
 )
 from threat_composer_ai.tools.threat_composer_dia_common import (
+    _ICON_ROOT,
     MAX_GROUP_DEPTH,
     MAX_NODES,
+    embed_images_as_base64,
     parse_spec,
     tool_input_schema,
 )
@@ -242,6 +244,37 @@ class TestIconAllowlist:
         data["nodes"][0]["icon"] = "custom.Custom"
         with pytest.raises(ValueError, match="unknown icon"):
             parse_spec(data, ArchitectureSpec)
+
+
+class TestFileAccessBoundaries:
+    def test_embed_skips_images_outside_the_icon_directory(self, env):
+        svg = f'<image xlink:href="{env["png"]}" />'
+        assert embed_images_as_base64(svg) == svg
+
+    def test_embed_includes_library_icons(self):
+        icon = next(_ICON_ROOT.rglob("*.png"))
+        out = embed_images_as_base64(f'<image xlink:href="{icon}" />')
+        assert "data:image/png;base64," in out
+
+    def test_diagram_not_written_through_swapped_link(self, env, monkeypatch):
+        """components/ is swapped for a link after rendering, before the write."""
+        import threat_composer_ai.tools.threat_composer_dia_common as common
+
+        components = env["dfd"].parent
+        components.mkdir(parents=True)
+        outside = env["png"].parent / "outside"
+        outside.mkdir()
+        real_render = common.render_svg
+
+        def render_then_swap(*args, **kwargs):
+            svg = real_render(*args, **kwargs)
+            components.rmdir()
+            components.symlink_to(outside, target_is_directory=True)
+            return svg
+
+        monkeypatch.setattr(common, "render_svg", render_then_swap)
+        _call(threat_composer_dia_dfd, _dfd_input())
+        assert list(outside.iterdir()) == []
 
 
 class TestInputValidation:

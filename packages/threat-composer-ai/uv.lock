@@ -4447,7 +4447,7 @@ wheels = [
 
 [[package]]
 name = "strands-agents"
-version = "1.53.0"
+version = "1.67.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "boto3" },
@@ -4464,9 +4464,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "watchdog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/61/40/9dde87f43a4e81c7292787a21424d881ffc0041f9502e5ad6c0704ce22c5/strands_agents-1.53.0.tar.gz", hash = "sha256:b8a3ebf34c844ece7292288bbf7063a81dfc2f31ab54358993854ecbfc39c691", size = 1425290, upload-time = "2026-08-21T16:25:18.487Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/37/aa154558f70a6df0c9474b59f67cde3440e3e61b5937b69910be6be874e9/strands_agents-1.67.0.tar.gz", hash = "sha256:10b1d1606bc9953a464a521d4db4624658300cc5eb29078ac70dda907247406a", size = 2138150, upload-time = "2026-11-25T16:27:10.676Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/5f/dc7e0716bd83619e8aabbd08ec481d8a5258c6773d222f3de75915969915/strands_agents-1.53.0-py3-none-any.whl", hash = "sha256:35b28436208486320ed121cbfe425368318847193d57c175823e82e5cc7700de", size = 708005, upload-time = "2026-08-21T16:25:16.672Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/b9/e1c781423ebdd5bd5ab94748e3e7a31414e8ac908acba88b1bf078b7d7e5/strands_agents-1.67.0-py3-none-any.whl", hash = "sha256:94dcd32b448ab585e0cb9968dae7385c2504c4427c72c72ac403eda10f7f2df5", size = 1076168, upload-time = "2026-11-25T16:27:09.06Z" },
 ]
 
 [[package]]
@@ -4573,7 +4573,6 @@ dependencies = [
     { name = "rich" },
     { name = "sarif-om" },
     { name = "strands-agents" },
-    { name = "strands-agents-tools" },
 ]
 
 [package.optional-dependencies]
@@ -4623,9 +4622,8 @@ requires-dist = [
     { name = "sarif-om" },
     { name = "scipy", marker = "extra == 'consistency'" },
     { name = "sentence-transformers", marker = "extra == 'consistency'" },
-    { name = "strands-agents", specifier = ">=1.0,<2" },
+    { name = "strands-agents", specifier = ">=1.63,<2" },
     { name = "strands-agents-evals", marker = "extra == 'eval'" },
-    { name = "strands-agents-tools", specifier = ">=0.2,<0.9" },
 ]
 provides-extras = ["eval", "consistency"]
 

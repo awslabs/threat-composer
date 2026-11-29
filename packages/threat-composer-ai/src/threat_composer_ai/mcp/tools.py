@@ -75,6 +75,10 @@ def register_tools(mcp: FastMCP) -> None:
                 file_path_obj = Path(file_path)
                 if not file_path_obj.exists():
                     return f"❌ File not found: {file_path}"
+                if file_path_obj.suffix.lower() != ".json":
+                    return f"❌ Only .json files can be validated: {file_path}"
+                if file_path_obj.is_symlink() or not file_path_obj.is_file():
+                    return f"❌ Not a regular file: {file_path}"
 
                 try:
                     with open(file_path_obj, encoding="utf-8") as f:
@@ -288,11 +292,22 @@ def register_tools(mcp: FastMCP) -> None:
             output_path = Path(output_directory)
             logs_dir = output_path / AppConfig.logs_output_sub_dir
 
+            # Only read logs from a workflow output directory.
+            metadata = (
+                output_path / AppConfig.config_output_sub_dir / "run-metadata.json"
+            )
+            if not metadata.is_file():
+                return f"❌ Error: Not a workflow output directory: {output_directory}"
+
             if not logs_dir.exists():
                 return f"❌ Error: Logs directory not found: {logs_dir}"
+            if logs_dir.is_symlink():
+                return f"❌ Error: Logs directory is a link: {logs_dir}"
 
             # Find log files in the logs directory
-            log_files = list(logs_dir.glob("*.log"))
+            log_files = [
+                f for f in logs_dir.glob("*.log") if f.is_file() and not f.is_symlink()
+            ]
 
             if not log_files:
                 return f"❌ Error: No log files found in {logs_dir}"

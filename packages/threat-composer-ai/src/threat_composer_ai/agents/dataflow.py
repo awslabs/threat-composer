@@ -123,7 +123,7 @@ def create_system_prompt(config: AppConfig):
    {CODE_ANALYSIS_PROMPT_SNIPPET}
 
     REQUIRED TOOLS:
-    1. You must use {get_tool_name(threat_composer_workdir_file_read)} tool to discover directories, and read files.
+    1. You must use {get_tool_name(threat_composer_list_workdir_files_gitignore_filtered)} tool to discover files, and {get_tool_name(threat_composer_workdir_file_read)} tool to read them.
     2. You must use {get_tool_name(threat_composer_workdir_file_write)} tool to create your outputs.
     3. You must use {get_tool_name(threat_composer_validate_tc_v1_schema)} to validate your output.
 
