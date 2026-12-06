@@ -61,6 +61,19 @@
   ],
   "mitigations": [
     {
+      "id": "368d0641-6695-4283-bbbc-c7d786300f7a",
+      "numericId": 20,
+      "displayOrder": 20,
+      "metadata": [
+        {
+          "key": "Comments",
+          "value": "Implementation in code - [MarkdownViewer](https://github.com/awslabs/threat-composer/blob/main/packages/threat-composer/src/components/generic/MarkdownViewer/index.tsx)"
+        }
+      ],
+      "content": "Render HTML in the threat model report against an allowlist of elements and attributes",
+      "status": "mitigationResolved"
+    },
+    {
       "id": "baa86fce-6e2a-406b-a10e-79c30cf94589",
       "numericId": 19,
       "displayOrder": 19,
@@ -249,7 +262,7 @@
           "value": "Implementation in code - [Markdown configuration](https://github.com/awslabs/threat-composer/commit/3e5be78ad1d1fa7d82fabd8069bad9bfa97b3a5e)"
         }
       ],
-      "content": "Disable HTML support on Markdown viewer",
+      "content": "Disable HTML support on Markdown viewer, except in the threat model report",
       "status": "mitigationResolved"
     },
     {
@@ -555,6 +568,22 @@
     },
     {
       "mitigationId": "3f93baae-0997-4fe0-9d9d-1b10a1ba7973",
+      "linkedId": "2a1052e8-fa0a-499a-9f41-7ae7f860b75e"
+    },
+    {
+      "mitigationId": "368d0641-6695-4283-bbbc-c7d786300f7a",
+      "linkedId": "7820db4a-1043-4dfa-bbc2-59774bb1f2fc"
+    },
+    {
+      "mitigationId": "368d0641-6695-4283-bbbc-c7d786300f7a",
+      "linkedId": "0a264de2-c2e5-45c0-9075-0d437b9defa0"
+    },
+    {
+      "mitigationId": "368d0641-6695-4283-bbbc-c7d786300f7a",
+      "linkedId": "a0f523b0-bbc0-4e6a-9064-500af1f3836e"
+    },
+    {
+      "mitigationId": "368d0641-6695-4283-bbbc-c7d786300f7a",
       "linkedId": "2a1052e8-fa0a-499a-9f41-7ae7f860b75e"
     }
   ],
