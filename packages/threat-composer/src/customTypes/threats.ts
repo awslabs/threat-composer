@@ -88,6 +88,41 @@ export const TemplateThreatStatementSchema = EntityBaseSchema.extend({
 
 export type TemplateThreatStatement = z.infer<typeof TemplateThreatStatementSchema>;
 
+/**
+ * Pre-schema exports were bare arrays of threat statements. Unknown keys are
+ * kept because historical files use fields this version no longer has. Length
+ * limits are deliberately not applied so old files import unchanged.
+ */
+export const LegacyThreatStatementSchema = z.object({
+  id: z.string().optional(),
+  numericId: z.number().optional(),
+  displayOrder: z.number().optional(),
+  threatSource: z.string().optional(),
+  prerequisites: z.string().optional(),
+  threatAction: z.string().optional(),
+  threatImpact: z.string().optional(),
+  impactedGoal: z.array(z.string()).optional(),
+  impactedAssets: z.array(z.string()).optional(),
+  statement: z.string().optional(),
+  customTemplate: z.string().optional(),
+  displayedStatement: z.array(z.union([
+    z.string(),
+    z.object({
+      type: z.string().optional(),
+      content: z.string(),
+      tooltip: z.string().optional(),
+    }).passthrough(),
+  ])).optional(),
+  metadata: z.array(z.object({
+    key: z.string(),
+    value: z.union([z.string(), z.array(z.string())]).optional(),
+  }).passthrough()).optional(),
+  tags: z.array(z.string()).optional(),
+  status: z.string().optional(),
+}).passthrough();
+
+export type LegacyThreatStatement = z.infer<typeof LegacyThreatStatementSchema>;
+
 export interface ThreatFieldData {
   fieldId: number;
   fieldPosition: number;
