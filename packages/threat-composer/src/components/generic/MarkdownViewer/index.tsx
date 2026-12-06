@@ -21,12 +21,43 @@ import { css } from '@emotion/react';
 import { FC } from 'react';
 import ReactMarkdown, { defaultUrlTransform, UrlTransform } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema, Options as SanitizeSchema } from 'rehype-sanitize';
 import frontmatter from 'remark-frontmatter';
 import gfm from 'remark-gfm';
 
 const externalPattern = /^((https?):\/\/)/;
 
 const dataImagePattern = /^data:image\/[a-z0-9.+-]+;base64,/i;
+
+/**
+ * The anchors convertToMarkdown writes for threats, assumptions and mitigations,
+ * such as `<a name="T-0001">`.
+ */
+const reportAnchorPattern = /^[TAM]-[\w.+-]+$/;
+
+/**
+ * The elements and attributes raw HTML may contain when `allowHtml` is set.
+ * Anything else is dropped, so text in a threat model cannot add other markup
+ * to the page.
+ *
+ * Starts from the default schema, with two changes the report needs:
+ * - `name` is kept on links only, and only for the report's own anchors. The
+ *   in-page links point at them, so they are not prefixed.
+ * - `data:` is allowed in `src`. `urlTransform` then narrows it to base64 images.
+ */
+const sanitizeSchema: SanitizeSchema = {
+  ...defaultSchema,
+  clobber: (defaultSchema.clobber || []).filter(name => name !== 'name'),
+  attributes: {
+    ...defaultSchema.attributes,
+    '*': (defaultSchema.attributes?.['*'] || []).filter(attribute => attribute !== 'name'),
+    'a': [...(defaultSchema.attributes?.a || []), ['name', reportAnchorPattern]],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    src: [...(defaultSchema.protocols?.src || []), 'data'],
+  },
+};
 
 /**
  * Keeps base64 images, which diagrams are stored as. Other URLs use the default filter.
@@ -130,7 +161,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = ({
       <TextContent {...props}>
         <ReactMarkdown
           remarkPlugins={[gfm, frontmatter]}
-          rehypePlugins={allowHtml ? [rehypeRaw] : []}
+          rehypePlugins={allowHtml ? [rehypeRaw, [rehypeSanitize, sanitizeSchema]] : []}
           components={components}
           urlTransform={urlTransform}
           children={children}
