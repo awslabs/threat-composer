@@ -14,6 +14,7 @@
   limitations under the License.
  ******************************************************************************************************************** */
 import { useCallback } from 'react';
+import { z } from 'zod';
 import { useWorkspacesContext } from '../../contexts';
 import { useApplicationInfoContext } from '../../contexts/ApplicationContext/context';
 import { useArchitectureInfoContext } from '../../contexts/ArchitectureContext/context';
@@ -25,7 +26,7 @@ import { useGlobalSetupContext } from '../../contexts/GlobalSetupContext/context
 import { useMitigationLinksContext } from '../../contexts/MitigationLinksContext/context';
 import { useMitigationsContext } from '../../contexts/MitigationsContext/context';
 import { useThreatsContext } from '../../contexts/ThreatsContext/context';
-import { DataExchangeFormat, TemplateThreatStatement } from '../../customTypes';
+import { DataExchangeFormat, LegacyThreatStatementSchema, TemplateThreatStatement } from '../../customTypes';
 import cleanupThreatData from '../../utils/cleanupThreatData';
 import { downloadObjectAsJson } from '../../utils/downloadContent';
 import getExportFileName from '../../utils/getExportFileName';
@@ -126,10 +127,18 @@ const useImportExport = () => {
     const parsedData = sanitizeHtml(data);
 
     if (Array.isArray(parsedData)) {
-      // This is before schema version support
+      // This is before schema version support. Validate the entries so a
+      // malformed file cannot crash the threat list, and keep the sanitised
+      // data rather than the raw input.
+      const validatedLegacyData = z.array(LegacyThreatStatementSchema).safeParse(parsedData);
+
+      if (!validatedLegacyData.success) {
+        throw new Error(validatedLegacyData.error.issues.map(i => `${i.path}: ${i.message}`).join('\n'));
+      }
+
       return {
         schema: -1,
-        threats: data as TemplateThreatStatement[],
+        threats: validatedLegacyData.data as TemplateThreatStatement[],
       };
     }
 
