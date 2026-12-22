@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -11,7 +12,36 @@ from fastmcp import FastMCP
 
 from ..core import SessionDiscovery, WorkflowLock, WorkflowRunner
 from ..models import ThreatComposerV1Model
+from ..tools.contained_sandbox import read_bytes_under
 from ..tools.threat_composer_validate_tc_v1_schema import validate_tc_data_pydantic
+
+
+class _SchemaReadRoots:
+    """Directories the schema tool may read ``.tc.json`` files from.
+
+    Only directories the server chose are allowed: ``THREAT_COMPOSER_OUTPUT_DIR``
+    as set at startup, and the output directory of each workflow this server
+    started. The process-wide config and the server's current directory are
+    deliberately not used: another tool can change the first, and MCP hosts
+    often start servers in ``/`` or the home directory.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._roots: list[str] = []
+        output = os.environ.get("THREAT_COMPOSER_OUTPUT_DIR")
+        if output:
+            self.allow(Path(output))
+
+    def allow(self, directory: Path) -> None:
+        real = os.path.realpath(os.path.expanduser(directory))
+        with self._lock:
+            if real not in self._roots:
+                self._roots.append(real)
+
+    def snapshot(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(self._roots)
 
 
 def get_tool_name(tool_func) -> str:
@@ -37,6 +67,7 @@ def get_tool_name(tool_func) -> str:
 
 def register_tools(mcp: FastMCP) -> None:
     """Register all MCP tools with the FastMCP server."""
+    schema_roots = _SchemaReadRoots()
 
     # ============================================================================
     # SCHEMA VALIDATION TOOLS
@@ -54,7 +85,9 @@ def register_tools(mcp: FastMCP) -> None:
 
         Args:
             data: Raw JSON string to validate (optional)
-            file_path: Path to JSON file to validate (optional)
+            file_path: Path to a .tc.json file to validate (optional). Only files
+                under THREAT_COMPOSER_OUTPUT_DIR or under the output directory of
+                a workflow started by this server can be read.
 
         Returns:
             Detailed validation report as a string. Success message if valid,
@@ -71,18 +104,29 @@ def register_tools(mcp: FastMCP) -> None:
 
         try:
             if file_path:
-                # Handle file path validation
-                file_path_obj = Path(file_path)
-                if not file_path_obj.exists():
-                    return f"❌ File not found: {file_path}"
-                if file_path_obj.suffix.lower() != ".json":
-                    return f"❌ Only .json files can be validated: {file_path}"
-                if file_path_obj.is_symlink() or not file_path_obj.is_file():
-                    return f"❌ Not a regular file: {file_path}"
+                # Read with read_bytes_under so the tool cannot be used to
+                # read files outside the allowed roots.
+                if not file_path.lower().endswith(".tc.json"):
+                    return f"❌ Only .tc.json files can be validated: {file_path}"
+
+                roots = schema_roots.snapshot()
+                if not roots:
+                    return (
+                        "❌ No directory is allowed for file validation yet. Start a "
+                        "workflow with this server, set THREAT_COMPOSER_OUTPUT_DIR, "
+                        "or pass the JSON content as 'data'."
+                    )
 
                 try:
-                    with open(file_path_obj, encoding="utf-8") as f:
-                        json_data = json.load(f)
+                    json_data = json.loads(
+                        read_bytes_under(file_path, roots).decode("utf-8")
+                    )
+                except FileNotFoundError:
+                    return f"❌ File not found: {file_path}"
+                except PermissionError as e:
+                    return f"❌ {e}"
+                except UnicodeDecodeError:
+                    return f"❌ Error reading file '{file_path}': not valid UTF-8"
                 except json.JSONDecodeError as e:
                     return f"❌ Invalid JSON format in file '{file_path}': {str(e)}"
                 except Exception as e:
@@ -94,8 +138,11 @@ def register_tools(mcp: FastMCP) -> None:
                 except json.JSONDecodeError as e:
                     return f"❌ Invalid JSON format in data: {str(e)}"
 
-            # Validate using the existing validation function
-            is_valid, error_message = validate_tc_data_pydantic(json_data)
+            # Validate using the existing validation function. Values read from a
+            # file are not echoed, so errors cannot reveal the file's content.
+            is_valid, error_message = validate_tc_data_pydantic(
+                json_data, show_values=not file_path
+            )
 
             if is_valid:
                 return "✅ Validation successful! The data conforms to the Threat Composer v1 schema."
@@ -228,6 +275,10 @@ def register_tools(mcp: FastMCP) -> None:
                 return json.dumps(
                     {"status": "error", "message": f"Setup failed: {error}"}
                 )
+
+            # Only now, after setup succeeded, may the schema tool read this
+            # workflow's output. The working directory is never added.
+            schema_roots.allow(runner.config.output_directory)
 
             # Acquire workflow lock
             lock = WorkflowLock(WorkflowLock.get_default_lock_path())

@@ -154,18 +154,7 @@ def _open(path: str, real: str, root: str, flags: int, create_dirs: bool) -> int
         ) from e
 
 
-def read_bytes(path: str, *, output_only: bool = False) -> bytes:
-    """Read a regular file inside the working or output directory.
-
-    With ``output_only``, only the output directory is allowed.
-    """
-    working, output = _roots()
-    roots = (output,) if output_only else (working, output)
-    real = resolve_for_read(path)
-    root = _root_of(real, roots)
-    if root is None:
-        raise _denied(path, real, roots)
-    fd = _open(path, real, root, os.O_RDONLY | _O_NONBLOCK, create_dirs=False)
+def _read_fd(path: str, fd: int) -> bytes:
     try:
         info = os.fstat(fd)
         if stat.S_ISDIR(info.st_mode):
@@ -186,6 +175,43 @@ def read_bytes(path: str, *, output_only: bool = False) -> bytes:
     if len(data) > MAX_READ_BYTES:
         raise _too_large(path)
     return data
+
+
+def read_bytes(path: str, *, output_only: bool = False) -> bytes:
+    """Read a regular file inside the working or output directory.
+
+    With ``output_only``, only the output directory is allowed.
+    """
+    working, output = _roots()
+    roots = (output,) if output_only else (working, output)
+    real = resolve_for_read(path)
+    root = _root_of(real, roots)
+    if root is None:
+        raise _denied(path, real, roots)
+    return _read_fd(
+        path, _open(path, real, root, os.O_RDONLY | _O_NONBLOCK, create_dirs=False)
+    )
+
+
+def read_bytes_under(path: str, roots: tuple[str, ...]) -> bytes:
+    """Read a regular file inside one of ``roots``.
+
+    For callers that define their own allowed roots, such as the MCP server,
+    rather than using the global configuration.
+    """
+    resolved_roots = tuple(os.path.realpath(root) for root in roots)
+    if not resolved_roots:
+        raise PermissionError(f"Access denied: no directory is allowed for '{path}'.")
+    real = resolve_for_read(path)
+    root = _root_of(real, resolved_roots)
+    if root is None:
+        raise PermissionError(
+            f"Access denied: Path '{path}' resolves to '{real}' which is outside "
+            f"the allowed directories: {', '.join(resolved_roots)}."
+        )
+    return _read_fd(
+        path, _open(path, real, root, os.O_RDONLY | _O_NONBLOCK, create_dirs=False)
+    )
 
 
 def write_bytes(path: str, content: bytes) -> None:

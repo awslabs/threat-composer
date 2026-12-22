@@ -375,37 +375,212 @@ class TestListTool:
 
 class TestMcpTools:
     @pytest.fixture
-    def tools(self):
+    def make_tools(self, env, monkeypatch):
+        """Start an MCP server, by default in the working directory with no
+        global config and no THREAT_COMPOSER_OUTPUT_DIR."""
         from fastmcp import FastMCP
 
+        from threat_composer_ai.config import get_global_config
         from threat_composer_ai.mcp.tools import register_tools
 
-        server = FastMCP("test")
-        register_tools(server)
+        previous = get_global_config()
 
-        def call(name, **arguments):
-            result = asyncio.run(server.call_tool(name, arguments))
-            return str(result)
+        def make(cwd=None, output_env=None):
+            with monkeypatch.context() as m:
+                m.chdir(cwd or env["work"])
+                if output_env:
+                    m.setenv("THREAT_COMPOSER_OUTPUT_DIR", str(output_env))
+                else:
+                    m.delenv("THREAT_COMPOSER_OUTPUT_DIR", raising=False)
+                register_global_config(None)
+                server = FastMCP("test")
+                register_tools(server)
 
-        return call
+            def call(name, **arguments):
+                result = asyncio.run(server.call_tool(name, arguments))
+                return str(result)
 
-    def test_validate_schema_reads_only_json_files(self, tools, env):
-        (env["external"] / "external.cfg").write_text(json.dumps({"x": MARKER}))
+            return call
+
+        yield make
+        register_global_config(previous)
+
+    @pytest.fixture
+    def tools(self, make_tools):
+        return make_tools()
+
+    @staticmethod
+    def _fake_runner(output_directory, setup_ok=True):
+        from unittest.mock import AsyncMock, MagicMock
+
+        runner = MagicMock()
+        runner.config.output_directory = output_directory
+        runner.session_manager.session_id = "session-test"
+        runner.setup.return_value = (True, None) if setup_ok else (False, "no creds")
+        runner.execute_async = AsyncMock()
+        return runner
+
+    def _start_workflow(self, tools, env, runner):
+        with (
+            patch(
+                "threat_composer_ai.mcp.tools.WorkflowRunner.create_from_params",
+                return_value=runner,
+            ),
+            patch("threat_composer_ai.mcp.tools.WorkflowLock"),
+        ):
+            return tools(
+                "threat_modeling_start_workflow", directory_path=str(env["work"])
+            )
+
+    def test_ai_file_access_validate_schema_reads_only_tc_json_files(
+        self, make_tools, env
+    ):
+        tools = make_tools(output_env=env["external"])
+        for name in ("external.cfg", "external.json"):
+            (env["external"] / name).write_text(json.dumps({"x": MARKER}))
+            text = tools(
+                "threat_modeling_validate_tc_schema",
+                file_path=str(env["external"] / name),
+            )
+            assert MARKER not in text
+            assert "Only .tc.json files" in text
+
+    def test_ai_file_access_validate_schema_does_not_follow_links(
+        self, make_tools, env
+    ):
+        tools = make_tools(output_env=env["output"])
+        (env["external"] / "data.tc.json").write_text(json.dumps({"x": MARKER}))
+        _symlink(env["output"] / "data.tc.json", env["external"] / "data.tc.json")
         text = tools(
             "threat_modeling_validate_tc_schema",
-            file_path=str(env["external"] / "external.cfg"),
+            file_path=str(env["output"] / "data.tc.json"),
         )
         assert MARKER not in text
-        assert "Only .json files" in text
+        assert "Access denied" in text
 
-    def test_validate_schema_does_not_follow_links(self, tools, env):
-        (env["external"] / "data.json").write_text(json.dumps({"x": MARKER}))
-        _symlink(env["work"] / "data.json", env["external"] / "data.json")
+    def test_ai_file_access_validate_schema_without_roots_refuses_files(
+        self, tools, env
+    ):
+        # The startup directory is not a root, even when the file is in it.
+        (env["work"] / "data.tc.json").write_text(json.dumps({"schema": 1}))
         text = tools(
             "threat_modeling_validate_tc_schema",
-            file_path=str(env["work"] / "data.json"),
+            file_path=str(env["work"] / "data.tc.json"),
+        )
+        assert "No directory is allowed" in text
+
+    def test_ai_file_access_validate_schema_server_started_in_filesystem_root(
+        self, make_tools, env
+    ):
+        tools = make_tools(cwd="/")
+        (env["external"] / "data.tc.json").write_text(
+            json.dumps({"schema": 1, "threats": MARKER})
+        )
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["external"] / "data.tc.json"),
         )
         assert MARKER not in text
+        assert "No directory is allowed" in text
+
+    def test_ai_file_access_validate_schema_file_outside_roots_denied(
+        self, make_tools, env
+    ):
+        tools = make_tools(output_env=env["output"])
+        (env["external"] / "data.tc.json").write_text(
+            json.dumps({"schema": 1, "threats": MARKER})
+        )
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["external"] / "data.tc.json"),
+        )
+        assert MARKER not in text
+        assert "Access denied" in text
+
+    def test_ai_file_access_validate_schema_output_dir_env_is_a_root(
+        self, make_tools, env
+    ):
+        tools = make_tools(output_env=env["output"])
+        (env["output"] / "data.tc.json").write_text(json.dumps({"schema": 1}))
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["output"] / "data.tc.json"),
+        )
+        assert "Validation successful" in text
+
+    def test_ai_file_access_validate_schema_ignores_later_global_config(
+        self, make_tools, env
+    ):
+        # Another tool can register a config after the server starts. It must
+        # not widen the schema tool's roots.
+        tools = make_tools(output_env=env["output"])
+        register_global_config(AppConfig.create(working_directory=env["external"]))
+        (env["external"] / "data.tc.json").write_text(
+            json.dumps({"schema": 1, "threats": MARKER})
+        )
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["external"] / "data.tc.json"),
+        )
+        assert MARKER not in text
+        assert "Access denied" in text
+
+    def test_ai_file_access_failed_workflow_start_adds_no_root(self, tools, env):
+        runner = self._fake_runner(env["external"], setup_ok=False)
+        assert "Setup failed" in self._start_workflow(tools, env, runner)
+        (env["external"] / "data.tc.json").write_text(
+            json.dumps({"schema": 1, "threats": MARKER})
+        )
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["external"] / "data.tc.json"),
+        )
+        assert MARKER not in text
+        assert "No directory is allowed" in text
+
+    def test_ai_file_access_started_workflow_output_is_a_root(self, tools, env):
+        runner = self._fake_runner(env["output"])
+        assert "started" in self._start_workflow(tools, env, runner)
+        (env["output"] / "threatmodel.tc.json").write_text(json.dumps({"schema": 1}))
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["output"] / "threatmodel.tc.json"),
+        )
+        assert "Validation successful" in text
+        # The workflow's working directory is not added.
+        (env["work"] / "data.tc.json").write_text(json.dumps({"schema": 1}))
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["work"] / "data.tc.json"),
+        )
+        assert "Access denied" in text
+
+    def test_ai_file_access_validate_schema_file_errors_hide_values(
+        self, make_tools, env
+    ):
+        tools = make_tools(output_env=env["output"])
+        (env["output"] / "bad.tc.json").write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "threats": MARKER,
+                    "mitigations": [{"id": MARKER, "numericId": 1, "content": "x"}],
+                }
+            )
+        )
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            file_path=str(env["output"] / "bad.tc.json"),
+        )
+        assert "Validation failed" in text
+        assert MARKER not in text
+
+    def test_validate_schema_inline_data_errors_keep_values(self, tools):
+        text = tools(
+            "threat_modeling_validate_tc_schema",
+            data=json.dumps({"schema": 1, "threats": "not-a-list"}),
+        )
+        assert "current value: not-a-list" in text
 
     def test_workflow_logs_need_a_workflow_output_directory(self, tools, env):
         logs = env["external"] / "logs"
