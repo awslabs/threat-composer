@@ -241,7 +241,7 @@ The MCP server provides five tools for workflow management and schema validation
 | `threat_modeling_start_workflow` | Start a new AI threat modeling workflow or re-run from a previous session |
 | `threat_modeling_get_workflow_logs` | Monitor running or completed workflows by retrieving log content |
 | `threat_modeling_list_workflow_sessions` | Discover and list all available workflow sessions in a directory |
-| `threat_modeling_validate_tc_schema` | Validate JSON data against the Threat Composer v1 schema |
+| `threat_modeling_validate_tc_schema` | Validate JSON data against the Threat Composer v1 schema. Pass the JSON as `data`, or a `.tc.json` path as `file_path`. A file must be under `THREAT_COMPOSER_OUTPUT_DIR` or under the output directory of a workflow this server started. Errors for a file don't include its values. |
 | `threat_modeling_get_tc_schema` | Retrieve the complete Threat Composer v1 schema JSON definition |
 
 ## Output Structure

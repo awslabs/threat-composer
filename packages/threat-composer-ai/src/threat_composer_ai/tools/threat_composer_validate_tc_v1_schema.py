@@ -151,12 +151,17 @@ def threat_composer_validate_tc_v1_schema(file_path: str) -> str:
         return f"❌ Validation error: {str(e)}"
 
 
-def _format_validation_errors(errors: list[dict]) -> list[str]:
+def _format_validation_errors(
+    errors: list[dict], *, show_values: bool = True
+) -> list[str]:
     """
     Format Pydantic validation errors, deduplicating union type errors.
 
     When a union type fails validation, Pydantic reports errors for each union member.
     This function groups errors by base path and picks the most informative error.
+
+    With ``show_values`` False, no input value is included. Custom validator
+    messages quote the value, so they are replaced by a generic message.
     """
     error_messages = []
 
@@ -203,8 +208,12 @@ def _format_validation_errors(errors: list[dict]) -> list[str]:
             error_msg = best_error.get("msg", "Validation error")
             input_value = best_error.get("input", "")
 
+            if not show_values:
+                if "value_error" in best_error.get("type", ""):
+                    error_msg = "Value is not valid for this field"
+                value_info = ""
             # Format input value for display (truncate if too long)
-            if input_value is not None:
+            elif input_value is not None:
                 input_str = str(input_value)
                 if len(input_str) > 100:
                     input_str = input_str[:97] + "..."
@@ -219,7 +228,9 @@ def _format_validation_errors(errors: list[dict]) -> list[str]:
 
 
 # Additional utility function for programmatic use
-def validate_tc_data_pydantic(data: dict[str, Any]) -> tuple[bool, str]:
+def validate_tc_data_pydantic(
+    data: dict[str, Any], *, show_values: bool = True
+) -> tuple[bool, str]:
     """
     Validate threat composer data directly (not from file) using Pydantic.
 
@@ -228,6 +239,8 @@ def validate_tc_data_pydantic(data: dict[str, Any]) -> tuple[bool, str]:
 
     Args:
         data: Dictionary containing threat composer data to validate
+        show_values: Include offending values in the error details. Set False
+            when the data came from a file the caller may not otherwise see.
 
     Returns:
         Tuple of (is_valid, error_message)
@@ -249,7 +262,7 @@ def validate_tc_data_pydantic(data: dict[str, Any]) -> tuple[bool, str]:
             "",
         )
     except ValidationError as e:
-        error_messages = _format_validation_errors(e.errors())
+        error_messages = _format_validation_errors(e.errors(), show_values=show_values)
 
         error_message = f"Validation failed with {len(error_messages)} error(s):\n"
         error_message += "\n".join(
